@@ -1,0 +1,6 @@
+owner,slot_id,code,weekday,start,minutes,valid_from,valid_to
+local@example.com,s001a,001,2,18:00,90,2026-09-01,
+local@example.com,s001b,001,5,10:00,90,2026-09-01,
+local@example.com,s002a,002,1,19:00,60,2026-09-01,2026-11-15
+local@example.com,s002b,002,3,19:00,60,2026-11-16,
+local@example.com,s003a,003,0,17:00,120,2026-11-09,

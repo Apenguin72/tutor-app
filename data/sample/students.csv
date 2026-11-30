@@ -1,0 +1,4 @@
+owner,code,name,parent,phone,subject,leave_rule,price,price_unit
+local@example.com,001,王小明,王大同,0912-000-101,數學,makeup,800,lesson
+local@example.com,002,李美華,李志強,0912-000-202,英文,no_charge,600,hour
+local@example.com,003,陳家豪,陳淑芬,0912-000-303,數學、理化,charge,,lesson
