@@ -1,7 +1,7 @@
 # 家教上課帳本：規格書 v2.1（Python 版）
 
 C 組｜林英典、陳柏翰、韓凱名、顏子宸
-最後更新：2026-11-30（v2.1：依回訪結果，拿掉補課追蹤，改以按堂月結算為核心）
+最後更新：2026-11-30（v2.1：依回訪結果，拿掉補課追蹤，改以按堂月結算為核心；同日決定這是課程作業的原型，不做 Google 試算表與 Google 登入，資料只存在本機 CSV）
 
 ---
 
@@ -32,25 +32,28 @@ v1 程式保留在 GitHub 的 `js-prototype` 分支，作為報告中「改版�
 
 - **只能使用 Python**。不可以自己撰寫 HTML、CSS、JavaScript 檔案。
 - 介面使用 **Streamlit**（先向助教確認可以使用；若不行，退回用 Streamlit 以外的純 Python 方案再討論）。
-- 套件：`streamlit`（含 auth：`streamlit[auth]`）、`pandas`、`gspread`、`google-auth`、`openpyxl`、`pytest`。全部寫在 `requirements.txt`。
+- 套件：`streamlit`、`pandas`、`openpyxl`、`pytest`（以及 Windows 需要的時區資料 `tzdata`）。全部寫在 `requirements.txt`。
 - **計算邏輯必須和畫面分開**：`core/` 內是純函式，不碰 Streamlit、不碰網路，「今天」由參數傳入，才能用 pytest 測試。
 - 時區一律為 Asia/Taipei。日期用 `datetime.date`，不要用字串比大小。
 - 介面文字用繁體中文（台灣用語）。
-- **機密不可進 Git**：`.streamlit/secrets.toml`、Google 服務帳號金鑰都要列入 `.gitignore`。
+- **機密不可進 Git**：`.streamlit/secrets.toml` 與任何金鑰檔都要列入 `.gitignore`（目前沒有用到任何金鑰）。
+- **資料只存在本機**：本機執行時存在 `data/` 的 CSV 檔，不連任何雲端資料庫。
 - 範例資料必須是虛構的，不可放真實學生或家長資料。
 
 ---
 
 ## 3. 資料模型
 
-資料存在 **Google 試算表**，共三個工作表。每一列都有 `owner`（老師的 Google email），讀取時只取自己的資料。
+資料存在**本機 CSV 檔**，共三個表（`data/students.csv`、`data/slots.csv`、`data/events.csv`），不需要登入。
+第一次執行時，如果 `data/` 沒有檔案，會從 `data/sample/` 複製虛構的範例資料。`data/*.csv` 不進 Git。
 
-開發與測試時使用 **本機 CSV 模式**（同樣三個表，存在 `data/`），由設定切換，不需要登入。兩種模式透過同一個 `Repository` 介面存取。
+畫面透過 `Repository` 介面讀寫資料（`storage/base.py`），實作是 `storage/csv_repo.py`。
+每一列保留 `owner` 欄位（本機固定為 `local@example.com`），讀取時只取自己的資料；之後若要換成其他儲存方式，只要另寫一個 Repository。
 
 ### 3.1 students（學生）
 | 欄位 | 說明 |
 |---|---|
-| owner | 老師 email |
+| owner | 老師帳號（本機固定為 `local@example.com`） |
 | code | 學生代號，例如 001，同一位老師不可重複，建立後不可改 |
 | name | 學生姓名 |
 | parent | 家長姓名 |
@@ -118,7 +121,7 @@ v1 程式保留在 GitHub 的 `js-prototype` 分支，作為報告中「改版�
 7. 改上課時間（舊時段 valid_to、新時段 valid_from）後，舊紀錄不變。
 8. 單價空白的學生：堂數照算，不顯示金額，合計金額不受影響。
 9. 月中查看：已上與還沒上分開，應收只算已上。
-10. 請假指向已不存在的課：計算時忽略，帳本頁顯示警告。
+10. 請假指向已不存在的課：計算時忽略，月結算頁顯示警告。
 
 ---
 
@@ -127,8 +130,8 @@ v1 程式保留在 GitHub 的 `js-prototype` 分支，作為報告中「改版�
 設計原則：**一堂課最多點兩下、幾乎不用打字、照常上課的課完全不用點。**
 
 ### 登入
-- 雲端模式：「用 Google 帳號登入」按鈕（`st.login()`），登入後才看得到資料。
-- 本機模式：不需要登入。
+- 不需要登入。這是課程作業的原型，展示時在本機執行（`streamlit run app.py`）。
+- 選用：可以部署到 Streamlit Community Cloud 當作免登入示範版，**只能放虛構資料**（步驟見 README）。
 
 ### ① 本週（預設頁）
 - 上一週／本週／下一週。
@@ -155,7 +158,7 @@ v1 程式保留在 GitHub 的 `js-prototype` 分支，作為報告中「改版�
 ## 6. 檔案結構（建議）
 
 ```
-app.py                 # Streamlit 進入點、登入、頁面導覽
+app.py                 # Streamlit 進入點、頁面導覽
 pages_/today.py        # ① 本週
 pages_/ledger.py       # ② 月結算
 pages_/students.py     # ③ 學生
@@ -164,12 +167,11 @@ core/schedule.py       # 展開課程、套用事件
 core/ledger.py         # 月結算與金額計算（所有計費規則集中在此）
 core/export.py         # 匯出 Excel
 storage/base.py        # Repository 介面
-storage/csv_repo.py    # 本機 CSV 模式
-storage/sheets_repo.py # Google 試算表模式
+storage/csv_repo.py    # 本機 CSV 儲存
 data/sample/           # 虛構範例資料
 tests/                 # pytest
 requirements.txt
-README.md              # 安裝、執行、設定 Google 登入與試算表的步驟
+README.md              # 安裝、執行、選用的雲端示範版部署步驟
 ```
 
 ---
@@ -181,8 +183,8 @@ README.md              # 安裝、執行、設定 Google 登入與試算表的�
 | 0 | 把 v1（JavaScript）移到 `js-prototype` 分支保存；main 分支清空 v1 檔案，關閉 GitHub Pages | 符合「只能用 Python」 |
 | 1 | `core/` 計算邏輯＋4.3 的 pytest 全部通過 | **作業 5 的實作證據** |
 | 2 | Streamlit 三頁，使用本機 CSV 模式與範例資料，可以實際操作 | **作業 5 的執行畫面** |
-| 3 | Google 試算表儲存 | 期末 |
-| 4 | Google 登入＋部署到 Streamlit Community Cloud | 期末（時間不夠可只在本機示範） |
+| ~~3~~ | ~~Google 試算表儲存~~ | **取消**：課程作業原型，資料只存本機 CSV |
+| ~~4~~ | ~~Google 登入＋部署到 Streamlit Community Cloud~~ | **取消**：不做登入；改為選用的免登入示範版（README） |
 | 5 | README、範例資料、操作說明 | 期末繳交 |
 
 ---
@@ -194,4 +196,5 @@ README.md              # 安裝、執行、設定 Google 登入與試算表的�
 - 補課追蹤（待補堂數）：受訪者表示補課由家長和老師自行安排，不需要
 - 每小時計費、每月固定計費：受訪者按堂收費
 - 收款標記、家長月結訊息（之後依使用者驗證的回饋再決定）
+- Google 試算表儲存、Google 登入、多位老師共用（課程作業原型，資料只存本機）
 - 自己撰寫 HTML／CSS／JavaScript

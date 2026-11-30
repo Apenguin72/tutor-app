@@ -1,7 +1,5 @@
-streamlit[auth]>=1.42
+streamlit>=1.42
 pandas
-gspread
-google-auth
 openpyxl
 pytest
 tzdata

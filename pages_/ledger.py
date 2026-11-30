@@ -4,7 +4,7 @@ import streamlit as st
 from core.export import lesson_table, settlement_workbook, summary_table
 from core.ledger import month_settlement
 from core.schedule import orphan_leaves
-from pages_.common import get_repo, load_all, md_day, now_taipei
+from pages_.common import blank_missing, get_repo, load_all, md_day, now_taipei
 
 repo = get_repo()
 students, slots, events = load_all(repo)
@@ -36,7 +36,8 @@ if not rows:
     st.info("還沒有學生，請先到「學生」頁新增。")
     st.stop()
 
-st.dataframe(summary_table(rows), hide_index=True, width="stretch")
+table, config = blank_missing(summary_table(rows))
+st.dataframe(table, hide_index=True, width="stretch", column_config=config)
 caption = "實上＝已上課的固定課＋加課；應收＝實上 × 單價。請假不計費，單價空白的學生不算金額。"
 if any(r.upcoming for r in rows):
     caption += "這個月還有課沒上，應收只算到目前為止已上的課。"

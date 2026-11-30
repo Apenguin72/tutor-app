@@ -5,6 +5,7 @@ from datetime import date, datetime, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import pandas as pd
 import streamlit as st
 
 from core.models import WEEKDAY_LABELS, Lesson, Slot, Student
@@ -20,16 +21,8 @@ def now_taipei() -> datetime:
     return datetime.now(TAIPEI).replace(tzinfo=None)
 
 
-def storage_mode() -> str:
-    """儲存模式：讀 .streamlit/secrets.toml 的 storage_mode，沒設定就用本機 CSV。"""
-    try:
-        return st.secrets.get("storage_mode", "csv")
-    except Exception:  # 沒有 secrets.toml
-        return "csv"
-
-
 def get_repo() -> CsvRepository:
-    """取得目前使用的 Repository。（Google 試算表模式在里程碑 3 加入）"""
+    """取得 Repository：資料存在本機 data/ 的 CSV 檔，第一次執行時複製範例資料。"""
     return CsvRepository(LOCAL_OWNER, ROOT / "data", ROOT / "data" / "sample")
 
 
@@ -88,3 +81,17 @@ def open_dialog(name: str) -> None:
 def close_dialog() -> None:
     """關閉視窗（完成操作或按 ✕ 時呼叫）。"""
     st.session_state.pop("dialog", None)
+
+
+def blank_missing(df):
+    """顯示用：把有空值（None、NaN、<NA>）的欄位改成文字，空值顯示成空白而不是「None」。
+
+    回傳（表格, column_config）。改成文字的欄位設定為靠右對齊，看起來仍像數字。
+    """
+    df = df.copy()
+    config = {}
+    for col in df.columns:
+        if df[col].isna().any():
+            df[col] = [("" if pd.isna(v) else str(v)) for v in df[col]]
+            config[col] = st.column_config.TextColumn(alignment="right")
+    return df, config
