@@ -1,0 +1,14 @@
+# 機密（絕對不能 commit）
+.streamlit/secrets.toml
+*service_account*.json
+*credentials*.json
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# 本機 CSV 模式的實際資料（範例資料在 data/sample/，會 commit）
+data/*.csv

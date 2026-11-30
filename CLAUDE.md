@@ -1,38 +1,18 @@
-# 家教排課 App
+# 家教出缺勤帳本（C 組期末專題）
 
-給家教老師一個人在 iPhone 上用的排課 app。它是一個靜態網頁，老師透過 Safari 的「加入主畫面」安裝成 PWA。
+完整規格見 `SPEC.md`，訪談與驗證見 `docs/訪談大綱.md`。
 
-- 完整規格：`SPEC.md`
-- 訊息分析的測試例句：`docs/parser-cases.md`（共 120 條，全部要通過）
-
-## 技術限制（一定要遵守）
-- **純靜態網頁**：只用 HTML、CSS 和原生 JavaScript（可以用 ES modules）。不用框架，不需要建置步驟，不用 npm 套件，也不載入外部 CDN（要能離線使用）。
-- **部署在 GitHub Pages**：網址是 `https://<帳號>.github.io/tutor-app/`。所有路徑都用相對路徑，不要寫死成 `/` 開頭。
-- **資料只存在手機上**：用 localStorage（單一 key：`tutorApp.v1`），啟動時呼叫 `navigator.storage.persist()`。資料不送到任何伺服器。
-- **iPhone 優先**：
-  - 寬度以 375–430px 為主
-  - 處理 safe-area（`viewport-fit=cover`、`env(safe-area-inset-*)`）
-  - 加上 `apple-touch-icon`（180×180 png）和 `apple-mobile-web-app-capable`
-  - 輸入框字級至少 16px，避免 iOS 自動放大畫面
-- **日期一律用當地時間（Asia/Taipei）的 `YYYY-MM-DD` 字串**：不要用 `new Date('YYYY-MM-DD')`，因為它會被當成 UTC 解析。一週從星期一開始，程式內 `wd`：0＝一 … 6＝日。
-- **分析引擎 `js/parser.js` 必須是純函式模組**：不碰 DOM 或 localStorage，「現在時間」由參數傳入。這樣才能用 `node --test` 跑測試。
-- **介面文字一律用繁體中文（台灣用語）**。
-
-## 檔案結構（建議）
-```
-index.html
-manifest.webmanifest
-sw.js
-css/style.css
-js/app.js        # 畫面、路由、事件
-js/store.js      # 資料讀寫、備份還原、資料版本遷移
-js/schedule.js   # 由固定課表與異動算出某一週的課
-js/parser.js     # 訊息分析（純函式）
-icons/           # 180、192、512 px
-tests/parser.test.js
-```
+## 一定要遵守
+- **只能使用 Python。** 不可以新增或撰寫 HTML、CSS、JavaScript 檔案。介面用 Streamlit。
+- 計算邏輯放在 `core/`，必須是純函式：不 import streamlit、不連網路、「今天」由參數傳入。
+- 修改 `core/` 後執行 `pytest`，全部通過才能 commit。
+- 時區 Asia/Taipei；日期用 `datetime.date`。
+- 介面文字用繁體中文（台灣用語）。
+- `.streamlit/secrets.toml`、任何金鑰檔都不能 commit。
+- 範例資料只能是虛構的人名和電話。
+- 計費與補課規則集中在 `core/ledger.py`，之後會依訪談結果修改，寫清楚註解。
 
 ## 開發習慣
-- 每完成一個里程碑（見 SPEC.md 第 10 節）就 commit 一次，commit 訊息用中文寫清楚。
-- 修改 parser 後執行 `node --test`，確認全部通過。（Node 22 以後 `node --test tests/` 不會展開資料夾，所以不帶參數，讓它自動找 `**/*.test.js`。）
-- service worker：HTML 和 JS 採「網路優先、離線退回快取」，這樣更新才會生效。每次發版都要更新 `sw.js` 裡的版本號。
+- 依 SPEC.md 第 7 節的里程碑順序進行，每完成一個就 commit 並 push，commit 訊息用中文。
+- 每個里程碑完成後，告訴我：完成了什麼、怎麼執行（`streamlit run app.py`、`pytest`）、有哪些地方需要我決定。
+- 程式要讓組員看得懂：函式加上簡短的中文 docstring，避免過度抽象。組員必須能在報告和簡報中說明每個模組在做什麼。
