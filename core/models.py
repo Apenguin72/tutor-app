@@ -8,57 +8,31 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time
 
-# ── 請假的處理方式（students.leave_rule 與 events.handling 共用）──
-MAKEUP = "makeup"        # 要補課
-NO_CHARGE = "no_charge"  # 不補也不收費
-CHARGE = "charge"        # 不補但照收
-HANDLINGS = (MAKEUP, NO_CHARGE, CHARGE)
-HANDLING_LABELS = {MAKEUP: "要補課", NO_CHARGE: "不補也不收費", CHARGE: "不補但照收"}
-
-# ── 計費單位 ──
-PER_LESSON = "lesson"
-PER_HOUR = "hour"
-PRICE_UNIT_LABELS = {PER_LESSON: "每堂", PER_HOUR: "每小時"}
-
 # ── 事件種類（events.kind）──
-PARENT_LEAVE = "parent_leave"    # 家長請假
-TEACHER_LEAVE = "teacher_leave"  # 老師請假
-MAKEUP_LESSON = "makeup"         # 補課
-LEAVE_KINDS = (PARENT_LEAVE, TEACHER_LEAVE)
-KIND_LABELS = {PARENT_LEAVE: "家長請假", TEACHER_LEAVE: "老師請假", MAKEUP_LESSON: "補課"}
+LEAVE = "leave"  # 請假（不分家長或老師），指向某一堂固定課
+EXTRA = "extra"  # 加課（含補課），多一堂課
 
 # ── 課程狀態（Lesson.status）──
-DONE = "done"                        # 固定課，已上課（自動判斷）
-UPCOMING = "upcoming"                # 固定課，還沒上
-STATUS_PARENT_LEAVE = PARENT_LEAVE   # 固定課，家長請假
-STATUS_TEACHER_LEAVE = TEACHER_LEAVE  # 固定課，老師請假
-MAKEUP_DONE = "makeup_done"          # 補課，已上
-MAKEUP_UPCOMING = "makeup_upcoming"  # 補課，還沒上
+DONE = "done"          # 已上課：開始時間已過且沒請假，自動判定
+UPCOMING = "upcoming"  # 還沒上
+# 請假的狀態直接用 LEAVE
 
-STATUS_LABELS = {
-    DONE: "✅ 已上課",
-    UPCOMING: "⚪ 還沒上",
-    STATUS_PARENT_LEAVE: "🟠 家長請假",
-    STATUS_TEACHER_LEAVE: "🟠 老師請假",
-    MAKEUP_DONE: "🟢 補課（已上）",
-    MAKEUP_UPCOMING: "⚪ 補課（還沒上）",
-}
+STATUS_LABELS = {DONE: "✅ 已上課", UPCOMING: "⚪ 還沒上", LEAVE: "🟠 請假"}
+EXTRA_TAG = "➕ 加課"
 
 WEEKDAY_LABELS = ("一", "二", "三", "四", "五", "六", "日")
 
 
 @dataclass(frozen=True)
 class Student:
-    """一位學生（以及家長聯絡方式、請假規則、單價）。"""
+    """一位學生（以及家長聯絡方式、每堂學費）。"""
     owner: str
     code: str
     name: str
     parent: str = ""
     phone: str = ""
     subject: str = ""
-    leave_rule: str = MAKEUP
-    price: float | None = None   # 空白就不算金額
-    price_unit: str = PER_LESSON
+    price: float | None = None  # 每堂學費，空白就不算金額
 
 
 @dataclass(frozen=True)
@@ -76,7 +50,7 @@ class Slot:
 
 @dataclass(frozen=True)
 class Event:
-    """例外事件：請假（指向某一堂固定課）或補課（自己有日期時間）。"""
+    """例外事件：請假（指向某一堂固定課）或加課（自己有日期時間）。"""
     owner: str
     event_id: str
     code: str
@@ -84,13 +58,12 @@ class Event:
     # 請假用：指向哪一堂固定課
     lesson_date: date | None = None
     slot_id: str | None = None
-    handling: str | None = None
-    # 補課用：日期、時間、時長
+    # 加課用：日期、時間、時長
     date: date | None = None
     start: time | None = None
     minutes: int | None = None
     created_at: datetime | None = None
-    note: str = ""
+    note: str = ""  # 例如「補課」、「段考加課」
 
 
 @dataclass(frozen=True)
@@ -100,23 +73,25 @@ class Lesson:
     date: date
     start: time
     minutes: int
-    status: str
-    slot_id: str | None = None    # 固定課才有
-    event_id: str | None = None   # 請假或補課事件的 id
-    handling: str | None = None   # 請假的處理方式
-
-    @property
-    def is_makeup(self) -> bool:
-        """這堂是不是補課。"""
-        return self.status in (MAKEUP_DONE, MAKEUP_UPCOMING)
+    status: str                  # DONE／UPCOMING／LEAVE
+    is_extra: bool = False       # 是不是加課
+    slot_id: str | None = None   # 固定課才有
+    event_id: str | None = None  # 請假或加課事件的 id
+    note: str = ""
 
     @property
     def is_leave(self) -> bool:
         """這堂是不是請假。"""
-        return self.status in LEAVE_KINDS
+        return self.status == LEAVE
 
     @property
     def end(self) -> time:
         """結束時間。"""
         total = self.start.hour * 60 + self.start.minute + self.minutes
         return time((total // 60) % 24, total % 60)
+
+    @property
+    def label(self) -> str:
+        """狀態文字，加課會多一個「加課」標籤，例如「✅ 已上課　➕ 加課」。"""
+        text = STATUS_LABELS[self.status]
+        return f"{text}　{EXTRA_TAG}" if self.is_extra else text

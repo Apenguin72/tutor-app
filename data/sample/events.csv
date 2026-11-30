@@ -1,7 +1,8 @@
-owner,event_id,code,kind,lesson_date,slot_id,handling,date,start,minutes,created_at,note
-local@example.com,e0001,001,parent_leave,2026-11-11,s001a,makeup,,,,2026-11-10T21:00:00,家長說要出遊
-local@example.com,e0002,001,parent_leave,2026-11-21,s001b,makeup,,,,2026-11-20T20:30:00,
-local@example.com,e0003,001,makeup,,,,2026-12-06,14:00,90,2026-11-22T10:00:00,補 11/11
-local@example.com,e0004,002,parent_leave,2026-11-19,s002b,no_charge,,,,2026-11-18T22:00:00,
-local@example.com,e0005,003,parent_leave,2026-11-16,s003a,charge,,,,2026-11-16T12:00:00,臨時請假
-local@example.com,e0006,003,teacher_leave,2026-11-23,s003a,makeup,,,,2026-11-20T09:00:00,期中考
+owner,event_id,code,kind,lesson_date,slot_id,date,start,minutes,created_at,note
+local@example.com,e0001,001,leave,2026-11-11,s001a,,,,2026-11-10T21:00:00,家長說要出遊
+local@example.com,e0002,001,leave,2026-11-21,s001b,,,,2026-11-20T20:30:00,
+local@example.com,e0003,001,extra,,,2026-12-06,14:00,90,2026-11-22T10:00:00,補課
+local@example.com,e0004,002,leave,2026-11-19,s002b,,,,2026-11-18T22:00:00,
+local@example.com,e0005,002,extra,,,2026-11-28,14:00,60,2026-11-25T19:00:00,段考加課
+local@example.com,e0006,003,leave,2026-11-16,s003a,,,,2026-11-16T12:00:00,臨時請假
+local@example.com,e0007,003,leave,2026-11-23,s003a,,,,2026-11-20T09:00:00,老師期中考

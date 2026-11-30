@@ -7,10 +7,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
 
-from core.models import (
-    DONE, LEAVE_KINDS, MAKEUP_DONE, MAKEUP_LESSON, MAKEUP_UPCOMING, UPCOMING,
-    Event, Lesson, Slot, Student,
-)
+from core.models import DONE, EXTRA, LEAVE, UPCOMING, Event, Lesson, Slot, Student
 
 
 def has_started(day: date, start: time, now: datetime) -> bool:
@@ -44,7 +41,7 @@ def leave_index(events: list[Event]) -> dict[tuple[str, date], Event]:
     return {
         (e.slot_id, e.lesson_date): e
         for e in events
-        if e.kind in LEAVE_KINDS and e.slot_id and e.lesson_date
+        if e.kind == LEAVE and e.slot_id and e.lesson_date
     }
 
 
@@ -53,7 +50,7 @@ def orphan_leaves(slots: list[Slot], events: list[Event]) -> list[Event]:
     by_id = {s.slot_id: s for s in slots}
     result = []
     for e in events:
-        if e.kind not in LEAVE_KINDS:
+        if e.kind != LEAVE:
             continue
         slot = by_id.get(e.slot_id)
         if slot is None or e.lesson_date is None or not slot_has_lesson_on(slot, e.lesson_date):
@@ -67,7 +64,7 @@ def lessons(students: list[Student], slots: list[Slot], events: list[Event],
 
     - 固定時段展開成一堂堂的課；有請假事件的標記為請假。
     - 沒請假的課：已開始就自動算「已上課」，否則「還沒上」。
-    - 每筆補課事件各自產生一堂補課。
+    - 每筆加課事件各自產生一堂（is_extra=True）。
     - 只包含 students 裡有的學生。
     """
     codes = {s.code for s in students}
@@ -80,7 +77,7 @@ def lessons(students: list[Student], slots: list[Slot], events: list[Event],
         for day in slot_dates(slot, start, end):
             leave = leaves.get((slot.slot_id, day))
             if leave is not None:
-                status = leave.kind
+                status = LEAVE
             elif has_started(day, slot.start, now):
                 status = DONE
             else:
@@ -89,18 +86,18 @@ def lessons(students: list[Student], slots: list[Slot], events: list[Event],
                 code=slot.code, date=day, start=slot.start, minutes=slot.minutes,
                 status=status, slot_id=slot.slot_id,
                 event_id=leave.event_id if leave else None,
-                handling=leave.handling if leave else None,
+                note=leave.note if leave else "",
             ))
 
     for e in events:
-        if e.kind != MAKEUP_LESSON or e.code not in codes or e.date is None:
+        if e.kind != EXTRA or e.code not in codes or e.date is None:
             continue
         if not (start <= e.date <= end):
             continue
-        status = MAKEUP_DONE if has_started(e.date, e.start, now) else MAKEUP_UPCOMING
+        status = DONE if has_started(e.date, e.start, now) else UPCOMING
         result.append(Lesson(
             code=e.code, date=e.date, start=e.start, minutes=e.minutes,
-            status=status, event_id=e.event_id,
+            status=status, is_extra=True, event_id=e.event_id, note=e.note,
         ))
 
     result.sort(key=lambda x: (x.date, x.start, x.code))

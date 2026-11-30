@@ -1,4 +1,4 @@
-"""修改資料的操作：請假、取消請假、補課、刪除補課、修改時段、刪除學生。
+"""修改資料的操作：請假、取消請假、加課、刪除加課、修改時段、刪除學生。
 
 每個函式都接收「目前的資料」並回傳「新的資料」（不會改到傳進來的 list），
 存檔由 storage/ 負責。這樣畫面和測試可以用同一套邏輯。
@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime, time, timedelta
 
-from core.models import LEAVE_KINDS, MAKEUP_LESSON, Event, Lesson, Slot, Student
+from core.models import EXTRA, LEAVE, Event, Lesson, Slot, Student
 from core.schedule import leave_index
 
 
@@ -17,39 +17,32 @@ def new_id(prefix: str) -> str:
     return prefix + uuid.uuid4().hex[:12]
 
 
-def add_leave(events: list[Event], owner: str, lesson: Lesson, kind: str,
-              handling: str, now: datetime, note: str = "",
-              event_id: str | None = None) -> list[Event]:
-    """把某一堂固定課標記為請假。同一堂已經請過假就報錯。"""
-    if kind not in LEAVE_KINDS:
-        raise ValueError(f"不是請假種類：{kind}")
-    if lesson.slot_id is None:
-        raise ValueError("只有固定課可以請假")
+def add_leave(events: list[Event], owner: str, lesson: Lesson, now: datetime,
+              note: str = "", event_id: str | None = None) -> list[Event]:
+    """把某一堂固定課標記為請假。加課不能請假（要的話直接刪除加課）；同一堂不能請兩次。"""
+    if lesson.is_extra or lesson.slot_id is None:
+        raise ValueError("只有固定課可以請假，加課請直接刪除")
     if (lesson.slot_id, lesson.date) in leave_index(events):
         raise ValueError("這堂課已經請過假了")
-    event = Event(
-        owner=owner, event_id=event_id or new_id("e"), code=lesson.code, kind=kind,
-        lesson_date=lesson.date, slot_id=lesson.slot_id, handling=handling,
-        created_at=now, note=note,
-    )
+    event = Event(owner=owner, event_id=event_id or new_id("e"), code=lesson.code,
+                  kind=LEAVE, lesson_date=lesson.date, slot_id=lesson.slot_id,
+                  created_at=now, note=note)
     return [*events, event]
 
 
-def add_makeup(events: list[Event], owner: str, code: str, day: date, start: time,
-               minutes: int, now: datetime, note: str = "",
-               event_id: str | None = None) -> list[Event]:
-    """新增一堂補課。"""
+def add_extra(events: list[Event], owner: str, code: str, day: date, start: time,
+              minutes: int, now: datetime, note: str = "",
+              event_id: str | None = None) -> list[Event]:
+    """新增一堂加課（含補課），note 可以寫「補課」、「段考加課」等。"""
     if minutes <= 0:
         raise ValueError("時長必須大於 0")
-    event = Event(
-        owner=owner, event_id=event_id or new_id("e"), code=code, kind=MAKEUP_LESSON,
-        date=day, start=start, minutes=minutes, created_at=now, note=note,
-    )
+    event = Event(owner=owner, event_id=event_id or new_id("e"), code=code, kind=EXTRA,
+                  date=day, start=start, minutes=minutes, created_at=now, note=note)
     return [*events, event]
 
 
 def remove_event(events: list[Event], event_id: str) -> list[Event]:
-    """刪除一筆事件。用在「取消請假」和「刪除這堂補課」。"""
+    """刪除一筆事件。用在「取消請假」和「刪除這堂加課」。"""
     return [e for e in events if e.event_id != event_id]
 
 

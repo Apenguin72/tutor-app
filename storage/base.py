@@ -8,14 +8,16 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from datetime import date, datetime, time
 
-from core.models import Event, Slot, Student
+from core.models import EXTRA, LEAVE, Event, Slot, Student
 
-STUDENT_COLUMNS = ["owner", "code", "name", "parent", "phone", "subject",
-                   "leave_rule", "price", "price_unit"]
+STUDENT_COLUMNS = ["owner", "code", "name", "parent", "phone", "subject", "price"]
 SLOT_COLUMNS = ["owner", "slot_id", "code", "weekday", "start", "minutes",
                 "valid_from", "valid_to"]
-EVENT_COLUMNS = ["owner", "event_id", "code", "kind", "lesson_date", "slot_id", "handling",
+EVENT_COLUMNS = ["owner", "event_id", "code", "kind", "lesson_date", "slot_id",
                  "date", "start", "minutes", "created_at", "note"]
+
+# v2.0 的舊事件種類 → v2.1（舊資料讀進來時自動轉換，存檔後就是新格式）
+OLD_KINDS = {"parent_leave": LEAVE, "teacher_leave": LEAVE, "makeup": EXTRA}
 
 
 # ── 文字 → Python 值（空白一律變成 None）──
@@ -53,8 +55,7 @@ def _text(value) -> str:
 def student_from_row(r: dict) -> Student:
     """把一列文字轉成 Student。"""
     return Student(owner=r["owner"], code=r["code"], name=r["name"], parent=r["parent"],
-                   phone=r["phone"], subject=r["subject"], leave_rule=r["leave_rule"],
-                   price=_float(r["price"]), price_unit=r["price_unit"] or "lesson")
+                   phone=r["phone"], subject=r["subject"], price=_float(r["price"]))
 
 
 def slot_from_row(r: dict) -> Slot:
@@ -66,10 +67,10 @@ def slot_from_row(r: dict) -> Slot:
 
 def event_from_row(r: dict) -> Event:
     """把一列文字轉成 Event。"""
-    return Event(owner=r["owner"], event_id=r["event_id"], code=r["code"], kind=r["kind"],
+    return Event(owner=r["owner"], event_id=r["event_id"], code=r["code"],
+                 kind=OLD_KINDS.get(r["kind"], r["kind"]),
                  lesson_date=_date(r["lesson_date"]), slot_id=r["slot_id"] or None,
-                 handling=r["handling"] or None, date=_date(r["date"]),
-                 start=_time(r["start"]), minutes=_int(r["minutes"]),
+                 date=_date(r["date"]), start=_time(r["start"]), minutes=_int(r["minutes"]),
                  created_at=datetime.fromisoformat(r["created_at"]) if r["created_at"] else None,
                  note=r["note"])
 

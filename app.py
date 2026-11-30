@@ -6,7 +6,7 @@ import streamlit as st
 
 from pages_.common import storage_mode
 
-st.set_page_config(page_title="家教出缺勤帳本", page_icon="📒", layout="centered")
+st.set_page_config(page_title="家教上課帳本", page_icon="📒", layout="centered")
 
 if storage_mode() != "csv":
     # Google 試算表與 Google 登入在里程碑 3、4 加入
@@ -15,7 +15,7 @@ if storage_mode() != "csv":
 
 pages = [
     st.Page("pages_/today.py", title="本週", icon="📅", default=True),
-    st.Page("pages_/ledger.py", title="帳本", icon="📒"),
+    st.Page("pages_/ledger.py", title="月結算", icon="💰"),
     st.Page("pages_/students.py", title="學生", icon="👤"),
 ]
 st.navigation(pages, position="top").run()

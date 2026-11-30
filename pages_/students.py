@@ -1,6 +1,6 @@
 """③ 學生：編輯學生資料與每週固定時段。
 
-- 學生代號建立後不能改（請假、補課紀錄都靠它對應）。
+- 學生代號建立後不能改（請假、加課紀錄都靠它對應）。
 - 修改上課時間時不改舊時段，而是讓舊時段結束、再新增一個（SPEC.md 3.2）。
 """
 from datetime import timedelta
@@ -9,10 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from core import actions
-from core.models import (
-    HANDLING_LABELS, HANDLINGS, MAKEUP, PER_LESSON, PRICE_UNIT_LABELS, WEEKDAY_LABELS,
-    Student,
-)
+from core.models import WEEKDAY_LABELS, Student
 from pages_.common import (
     DEFAULT_START, close_dialog, get_repo, load_all, now_taipei, open_dialog, slot_label,
 )
@@ -22,8 +19,6 @@ students, slots, events = load_all(repo)
 by_code = {s.code: s for s in students}
 today = now_taipei().date()
 
-RULE_FROM_LABEL = {v: k for k, v in HANDLING_LABELS.items()}
-UNIT_FROM_LABEL = {v: k for k, v in PRICE_UNIT_LABELS.items()}
 WEEKDAYS = list(range(7))
 
 
@@ -42,7 +37,7 @@ def delete_dialog(student: Student):
     n_slots = sum(1 for s in slots if s.code == student.code)
     n_events = sum(1 for e in events if e.code == student.code)
     st.write(f"確定要刪除 **{student.code} {student.name}** 嗎？"
-             f"他的 {n_slots} 個時段和 {n_events} 筆請假／補課紀錄也會一起刪除，無法復原。")
+             f"他的 {n_slots} 個時段和 {n_events} 筆請假／加課紀錄也會一起刪除，無法復原。")
     st.info("如果只是不再上課，建議到時段填寫結束日期，保留過去的紀錄。")
     c1, c2 = st.columns(2)
     if c1.button("確定刪除", type="primary", width="stretch"):
@@ -64,21 +59,16 @@ st.title("👤 學生")
 st.subheader("學生資料")
 student_df = pd.DataFrame([{
     "代號": s.code, "姓名": s.name, "家長": s.parent, "電話": s.phone, "科目": s.subject,
-    "請假規則": HANDLING_LABELS.get(s.leave_rule, HANDLING_LABELS[MAKEUP]),
-    "單價": s.price, "計費": PRICE_UNIT_LABELS.get(s.price_unit, "每堂"),
+    "每堂學費": s.price,
 } for s in sorted(students, key=lambda s: s.code)],
-    columns=["代號", "姓名", "家長", "電話", "科目", "請假規則", "單價", "計費"])
+    columns=["代號", "姓名", "家長", "電話", "科目", "每堂學費"])
 
 edited = st.data_editor(
     student_df, hide_index=True, width="stretch", num_rows="fixed", key="student_editor",
     column_config={
         "代號": st.column_config.TextColumn(disabled=True, help="建立後不能修改"),
-        "請假規則": st.column_config.SelectboxColumn(
-            options=list(HANDLING_LABELS.values()), required=True,
-            help="家長請假時的預設處理方式"),
-        "單價": st.column_config.NumberColumn(min_value=0, step=50, help="選填，空白就不算金額"),
-        "計費": st.column_config.SelectboxColumn(
-            options=list(PRICE_UNIT_LABELS.values()), required=True),
+        "每堂學費": st.column_config.NumberColumn(
+            min_value=0, step=50, format="%d", help="選填，空白就不算金額"),
     },
 )
 if students and st.button("儲存學生資料", type="primary"):
@@ -87,13 +77,11 @@ if students and st.button("儲存學生資料", type="primary"):
         if not blank(r["姓名"]):
             st.error(f"{r['代號']} 的姓名不能空白。")
             st.stop()
-        price = blank(r["單價"])
+        price = blank(r["每堂學費"])
         updated.append(Student(
             owner=repo.owner, code=r["代號"], name=blank(r["姓名"]), parent=blank(r["家長"]),
             phone=blank(r["電話"]), subject=blank(r["科目"]),
-            leave_rule=RULE_FROM_LABEL.get(r["請假規則"], MAKEUP),
             price=float(price) if price else None,
-            price_unit=UNIT_FROM_LABEL.get(r["計費"], PER_LESSON),
         ))
     repo.save_students(updated)
     st.success("已儲存。")
@@ -107,10 +95,7 @@ with st.expander("＋ 新增學生"):
         parent = c1.text_input("家長姓名")
         phone = c2.text_input("家長電話")
         subject = st.text_input("科目（可寫「數學、英文」）")
-        rule = st.selectbox("家長請假時", HANDLINGS, format_func=HANDLING_LABELS.get)
-        c3, c4 = st.columns(2)
-        price = c3.number_input("單價（選填）", min_value=0, step=50, value=None)
-        unit = c4.selectbox("計費", list(PRICE_UNIT_LABELS), format_func=PRICE_UNIT_LABELS.get)
+        price = st.number_input("每堂學費（選填）", min_value=0, step=50, value=None)
         if st.form_submit_button("新增", type="primary"):
             code, name = code.strip(), name.strip()
             if not code or not name:
@@ -120,8 +105,8 @@ with st.expander("＋ 新增學生"):
             else:
                 repo.save_students([*students, Student(
                     owner=repo.owner, code=code, name=name, parent=parent.strip(),
-                    phone=phone.strip(), subject=subject.strip(), leave_rule=rule,
-                    price=float(price) if price is not None else None, price_unit=unit)])
+                    phone=phone.strip(), subject=subject.strip(),
+                    price=float(price) if price is not None else None)])
                 st.rerun()
 
 if students:

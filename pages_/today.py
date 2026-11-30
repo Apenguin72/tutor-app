@@ -1,4 +1,4 @@
-"""① 本週（預設頁）：列出這一週每一堂課，點一下就能請假、取消請假、刪除補課。
+"""① 本週（預設頁）：列出這一週每一堂課，點一下就能請假、取消請假、刪除加課。
 
 設計原則：照常上課的課完全不用點（過了開始時間自動算已上課）。
 目前開著哪個視窗記在 st.session_state["dialog"]，關掉視窗或完成操作時清除。
@@ -8,10 +8,6 @@ from datetime import timedelta
 import streamlit as st
 
 from core import actions
-from core.ledger import default_handling, unscheduled_owed
-from core.models import (
-    HANDLING_LABELS, HANDLINGS, KIND_LABELS, MAKEUP, PARENT_LEAVE, TEACHER_LEAVE,
-)
 from core.schedule import lessons
 from pages_.common import (
     DEFAULT_START, close_dialog, current_slot, get_repo, lesson_label, load_all,
@@ -26,8 +22,8 @@ today = now.date()
 
 
 def lesson_key(x) -> str:
-    """一堂課的識別碼：固定課用「時段＋日期」，補課用事件 id。"""
-    return x.event_id if x.is_makeup else f"{x.slot_id}_{x.date}"
+    """一堂課的識別碼：固定課用「時段＋日期」，加課用事件 id。"""
+    return x.event_id if x.is_extra else f"{x.slot_id}_{x.date}"
 
 
 def save_events_and_close(new_events):
@@ -44,57 +40,40 @@ def lesson_dialog(lesson):
     st.markdown(f"**{lesson_label(lesson, student)}**")
     if student:
         st.markdown(f"家長：{student.parent or '（未填）'}　📞 {phone_link(student.phone)}")
+    if lesson.note:
+        st.caption(f"備註：{lesson.note}")
 
-    if lesson.is_makeup:
-        st.write("這是一堂補課。刪除後，待補會自動加回來。")
-        if st.button("刪除這堂補課", type="primary", width="stretch"):
+    if lesson.is_extra:
+        if st.button("刪除這堂加課", type="primary", width="stretch"):
             save_events_and_close(actions.remove_event(events, lesson.event_id))
-        return
-
-    if lesson.is_leave:
-        leave = next(e for e in events if e.event_id == lesson.event_id)
-        st.write(f"{KIND_LABELS[leave.kind]}，處理方式：{HANDLING_LABELS.get(leave.handling, '')}")
-        if leave.note:
-            st.caption(f"備註：{leave.note}")
+    elif lesson.is_leave:
         if st.button("取消請假", type="primary", width="stretch"):
             save_events_and_close(actions.remove_event(events, lesson.event_id))
-        return
-
-    # 還沒請假：家長請假／老師請假，處理方式預設照規則，可以臨時改
-    for col, kind in zip(st.columns(2), (PARENT_LEAVE, TEACHER_LEAVE)):
-        with col:
-            default = default_handling(kind, student) if student else MAKEUP
-            handling = st.selectbox("處理方式", HANDLINGS, index=HANDLINGS.index(default),
-                                    format_func=HANDLING_LABELS.get, key=f"h_{kind}")
-            if st.button(KIND_LABELS[kind], key=f"b_{kind}", type="primary", width="stretch"):
-                save_events_and_close(actions.add_leave(
-                    events, repo.owner, lesson, kind, handling, now_taipei()))
+    else:
+        if st.button("請假", type="primary", width="stretch"):
+            save_events_and_close(actions.add_leave(events, repo.owner, lesson, now_taipei()))
 
 
-@st.dialog("＋ 補課", on_dismiss=close_dialog)
-def makeup_dialog():
-    """新增補課：選學生（尚未安排的排前面）→ 日期 → 時間 → 時長。"""
+@st.dialog("＋ 加課", on_dismiss=close_dialog)
+def extra_dialog():
+    """新增加課（含補課）：選學生 → 日期 → 時間 → 時長 → 備註（選填）。"""
     if not students:
         st.write("還沒有學生，請先到「學生」頁新增。")
         return
-    pending = {s.code: unscheduled_owed(s.code, slots, events) for s in students}
-    ordered = sorted(students, key=lambda s: (-pending[s.code], s.code))
-
-    def label(s):
-        n = pending[s.code]
-        return f"{s.code} {s.name}" + (f"（尚未安排 {n} 堂）" if n else "")
-
-    student = st.selectbox("學生", ordered, format_func=label)
+    student = st.selectbox("學生", sorted(students, key=lambda s: s.code),
+                           format_func=lambda s: f"{s.code} {s.name}")
     slot = current_slot(student.code, slots, today)
     day = st.date_input("日期", value=today, format="YYYY/MM/DD")
     # key 帶學生代號：換學生時，時間、時長會換成那位學生的預設值
     start = st.time_input("時間", value=slot.start if slot else DEFAULT_START,
-                          step=timedelta(minutes=10), key=f"mk_start_{student.code}")
+                          step=timedelta(minutes=10), key=f"ex_start_{student.code}")
     minutes = st.number_input("時長（分鐘）", min_value=10, max_value=600, step=10,
-                              value=slot.minutes if slot else 90, key=f"mk_min_{student.code}")
+                              value=slot.minutes if slot else 90, key=f"ex_min_{student.code}")
+    note = st.text_input("備註（選填）", placeholder="例如：補課、段考加課")
     if st.button("完成", type="primary", width="stretch"):
-        save_events_and_close(actions.add_makeup(
-            events, repo.owner, student.code, day, start, int(minutes), now_taipei()))
+        save_events_and_close(actions.add_extra(
+            events, repo.owner, student.code, day, start, int(minutes), now_taipei(),
+            note=note.strip()))
 
 
 def move_week(delta: int | None):
@@ -117,7 +96,7 @@ monday = today - timedelta(days=today.weekday()) + timedelta(weeks=st.session_st
 sunday = monday + timedelta(days=6)
 st.caption(f"{monday:%Y/%m/%d}（一）～ {sunday:%m/%d}（日）")
 
-st.button("＋ 補課", width="stretch", on_click=open_dialog, args=("makeup",))
+st.button("＋ 加課", width="stretch", on_click=open_dialog, args=("extra",))
 
 week = lessons(students, slots, events, monday, sunday, now)
 if not week:
@@ -135,8 +114,8 @@ for i in range(7):
 
 # 依 session_state 打開視窗
 which = st.session_state.get("dialog")
-if which == "makeup":
-    makeup_dialog()
+if which == "extra":
+    extra_dialog()
 elif which and which.startswith("lesson:"):
     found = [x for x in week if lesson_key(x) == which.removeprefix("lesson:")]
     if found:
